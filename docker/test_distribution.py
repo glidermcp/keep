@@ -203,6 +203,18 @@ exit 23
             with self.subTest(version=version), self.assertRaises(ValueError):
                 prepare.approved(version)
 
+    def test_release_candidate_and_stable_versions_need_only_an_approval_record(self):
+        for version in ["0.1.0-rc.1", "0.1.0"]:
+            with self.subTest(version=version):
+                with self.assertRaisesRegex(ValueError, "no Docker approval record"):
+                    prepare.approved(version)
+                with patch.object(prepare, "ROOT", self.directory):
+                    (self.directory / "approved-releases.json").write_text(json.dumps({version: self.record}))
+                    self.assertEqual(prepare.approved(version), self.record)
+        for version in ["0.1.0-beta.1", "0.1.0-rc", "0.1", "v0.1.0"]:
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "full Keep version"):
+                prepare.approved(version)
+
     def test_tampered_manifest_archive_and_checksums_fail(self):
         for name in ["release.json", "SHA256SUMS", self.archive.name]:
             file = self.directory / name
@@ -381,6 +393,117 @@ exit 23
                 patch.object(publish, "manifest_digest", side_effect=[None, None, "sha256:" + "b" * 64]), \
                 self.assertRaisesRegex(ValueError, "latest channel changed during"):
             publish.publish(args)
+
+    def stable_args(self, version="0.1.0"):
+        args = self.publish_args()
+        args.version, args.image_tag = version, version + "-ubuntu26.04"
+        args.expected_next_digest, args.expected_latest_digest = "sha256:" + "b" * 64, "absent"
+        args.tag_latest = True
+        return args
+
+    def test_alpha_and_release_candidate_refuse_to_move_latest_before_docker(self):
+        for version in ("0.1.0-alpha.99", "0.1.0-rc.1"):
+            with self.subTest(version=version), patch.object(publish, "approved") as approval, \
+                    patch.object(publish, "command") as command, patch.object(publish, "anonymous_pull") as pull, \
+                    patch.object(publish, "manifest_digest") as lookup, \
+                    self.assertRaisesRegex(ValueError, "Only a stable version can move the latest channel"):
+                publish.publish(self.stable_args(version))
+            approval.assert_not_called()
+            command.assert_not_called()
+            pull.assert_not_called()
+            lookup.assert_not_called()
+
+    def test_latest_needs_next_and_an_approved_channel_snapshot(self):
+        without_next = self.stable_args()
+        without_next.tag_next = False
+        without_snapshot = self.stable_args()
+        without_snapshot.expected_next_digest = without_snapshot.expected_latest_digest = ""
+        for args, message in ((without_next, "also moves next"), (without_snapshot, "approved channel digests")):
+            with self.subTest(message=message), patch.object(publish, "approved") as approval, \
+                    patch.object(publish, "command") as command, self.assertRaisesRegex(ValueError, message):
+                publish.publish(args)
+            approval.assert_not_called()
+            command.assert_not_called()
+
+    def test_stable_moves_next_then_latest_to_the_anonymously_pulled_digest(self):
+        target = "sha256:" + "a" * 64
+        events = []
+
+        def command(*arguments, **kwargs):
+            events.append(arguments)
+            return ""
+
+        def anonymous_pull(tag):
+            events.append(("anonymous", tag))
+            return target
+
+        with patch.object(publish, "approved", return_value=self.record), \
+                patch.object(publish, "anonymous_pull", side_effect=anonymous_pull), \
+                patch.object(publish, "command", side_effect=command), \
+                patch.object(publish, "manifest_digest", side_effect=[None, "sha256:" + "b" * 64, None]) as lookup:
+            publish.publish(self.stable_args())
+        immutable = f"{publish.IMAGE}@{target}"
+        create = ("docker", "buildx", "imagetools", "create", "--prefer-index=false", "--tag")
+        self.assertEqual(events[2:], [(*create, f"{publish.IMAGE}:next", immutable), ("anonymous", f"{publish.IMAGE}:next"),
+                                      (*create, f"{publish.IMAGE}:latest", immutable), ("anonymous", f"{publish.IMAGE}:latest")])
+        self.assertEqual([call.args[0] for call in lookup.call_args_list], ["latest", "next", "latest"])
+        report = json.loads((self.directory / "evidence/image.json").read_text())
+        self.assertTrue(report["next"] and report["latest"])
+        self.assertEqual((report["nextDigest"], report["latestDigest"]), (target, target))
+
+    def test_stable_retry_accepts_latest_already_on_its_own_image(self):
+        target = "sha256:" + "a" * 64
+        with patch.object(publish, "approved", return_value=self.record), \
+                patch.object(publish, "anonymous_pull", return_value=target), patch.object(publish, "command") as command, \
+                patch.object(publish, "manifest_digest", side_effect=[target, target, target]):
+            publish.publish(self.stable_args())
+        self.assertEqual(command.call_args_list[-1].args[-2:], (f"{publish.IMAGE}:latest", f"{publish.IMAGE}@{target}"))
+        self.assertTrue(json.loads((self.directory / "evidence/image.json").read_text())["latest"])
+
+    def test_stable_refuses_latest_moved_elsewhere_before_or_during_promotion(self):
+        target = "sha256:" + "a" * 64
+        other = "sha256:" + "c" * 64
+        snapshot = "sha256:" + "b" * 64
+        for lookups, moves in (([other, snapshot], 0), ([None, snapshot, other], 1)):
+            with self.subTest(lookups=lookups), patch.object(publish, "approved", return_value=self.record), \
+                    patch.object(publish, "anonymous_pull", return_value=target), patch.object(publish, "command") as command, \
+                    patch.object(publish, "manifest_digest", side_effect=lookups), \
+                    self.assertRaisesRegex(ValueError, "latest channel changed"):
+                publish.publish(self.stable_args())
+            tags = [call.args[-2] for call in command.call_args_list if call.args[:2] == ("docker", "buildx")]
+            self.assertEqual(tags, [f"{publish.IMAGE}:next"] * moves)
+            self.assertFalse(json.loads((self.directory / "evidence/image.json").read_text())["latest"])
+
+    def test_latest_promotion_requires_the_original_registry_digest(self):
+        target = "sha256:" + "a" * 64
+        with patch.object(publish, "approved", return_value=self.record), \
+                patch.object(publish, "anonymous_pull", side_effect=[target, target, "sha256:" + "d" * 64]), \
+                patch.object(publish, "command"), patch.object(publish, "manifest_digest", side_effect=[None, target, None]), \
+                self.assertRaisesRegex(ValueError, "latest tag returned another image digest"):
+            publish.publish(self.stable_args())
+        report = json.loads((self.directory / "evidence/image.json").read_text())
+        self.assertTrue(report["next"])
+        self.assertFalse(report["latest"])
+
+    def test_alpha_without_latest_request_keeps_latest_untouched(self):
+        target = "sha256:" + "a" * 64
+        args = self.publish_args()
+        args.expected_next_digest, args.expected_latest_digest = "absent", "absent"
+        with patch.object(publish, "approved", return_value=self.record), \
+                patch.object(publish, "anonymous_pull", return_value=target), patch.object(publish, "command") as command, \
+                patch.object(publish, "manifest_digest", side_effect=[None, None, None]):
+            publish.publish(args)
+        tags = [call.args[-2] for call in command.call_args_list if call.args[:2] == ("docker", "buildx")]
+        self.assertEqual(tags, [f"{publish.IMAGE}:next"])
+        self.assertFalse(json.loads((self.directory / "evidence/image.json").read_text())["latest"])
+
+    def test_public_workflow_passes_tag_latest_only_when_selected(self):
+        text = (Path(__file__).resolve().parent / "keep-docker-publish.yml").read_text(encoding="utf-8")
+        self.assertIn("      tag_latest:\n        description: Also point latest at this image; stable versions only", text)
+        self.assertIn("        default: false\n        type: boolean\n", text.split("      tag_latest:\n", 1)[1])
+        self.assertIn("          TAG_LATEST: ${{ inputs.tag_latest }}\n", text)
+        self.assertIn('          if [ "$TAG_LATEST" = true ]; then args+=(--tag-latest); fi\n', text)
+        self.assertEqual(text.count("--tag-latest"), 1)
 
     def test_failed_anonymous_probe_does_not_promote_next(self):
         with patch.object(publish, "approved", return_value=self.record), \

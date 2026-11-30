@@ -12,7 +12,8 @@ import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+")
+# Alphas, release candidates, and stable versions.
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|rc)\.[0-9]+)?")
 FILES = {"keep", "LICENSE", "THIRD-PARTY-NOTICES.txt", "INSTALL.txt"}
 
 
@@ -26,7 +27,7 @@ def sha256(value):
 
 
 def approved(version):
-    require(bool(VERSION.fullmatch(version)), "Use a full Keep alpha version.")
+    require(bool(VERSION.fullmatch(version)), "Use a full Keep version.")
     records = json.loads((ROOT / "approved-releases.json").read_text(encoding="utf-8"))
     require(version in records, "This release has no Docker approval record.")
     return records[version]

@@ -134,7 +134,8 @@ For example, select the published 0.1.0-alpha.6 image:
 KEEP_IMAGE=sacrorum/keep:0.1.0-alpha.6-ubuntu26.04
 ```
 
-Exact image tags remain unchanged. The `next` tag can move to a newer verified alpha image.
+Exact image tags remain unchanged. The `next` tag can move to a newer verified image.
+The `latest` tag moves only to a stable image, together with `next`.
 The container revision follows the native version; an Ubuntu update does not change the Keep executable version.
 
 Before an update, stop Keep.
@@ -226,6 +227,7 @@ Run the workflow from `main` with these inputs:
 - `image_tag`: the native version plus a container revision, such as `0.1.0-alpha.6-ubuntu26.04`.
 - `mode`: `verify` for an existing image, or `publish` for a new image tag. The workflow defaults to `verify`.
 - `tag_next`: select this option to move `next` after the image passes verification.
+- `tag_latest`: for a stable version only, also move `latest` to the same image. It needs `tag_next` and both expected channel digests.
 
 Publish mode refuses an existing tag. Choose a new container revision when the base image or configuration changes.
 Verify mode downloads the existing image without registry credentials and checks the executable and HTTP service.

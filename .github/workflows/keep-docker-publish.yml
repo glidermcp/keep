@@ -17,7 +17,7 @@ on:
         default: ''
         type: string
       version:
-        description: Approved native Keep alpha version
+        description: Approved native Keep version
         required: true
         default: 0.1.0-alpha.3
         type: string
@@ -35,6 +35,10 @@ on:
       tag_next:
         description: Point next at this verified image
         default: true
+        type: boolean
+      tag_latest:
+        description: Also point latest at this image; stable versions only, needs next and both expected digests
+        default: false
         type: boolean
 
 permissions:
@@ -81,12 +85,14 @@ jobs:
           KEEP_IMAGE_TAG: ${{ inputs.image_tag }}
           KEEP_MODE: ${{ inputs.mode }}
           TAG_NEXT: ${{ inputs.tag_next }}
+          TAG_LATEST: ${{ inputs.tag_latest }}
           EXPECTED_NEXT_DIGEST: ${{ inputs.expected_next_digest }}
           EXPECTED_LATEST_DIGEST: ${{ inputs.expected_latest_digest }}
         run: |
           set -euo pipefail
           args=(--version "$KEEP_VERSION" --image-tag "$KEEP_IMAGE_TAG" --mode "$KEEP_MODE" --evidence evidence --expected-next-digest "$EXPECTED_NEXT_DIGEST" --expected-latest-digest "$EXPECTED_LATEST_DIGEST")
           if [ "$TAG_NEXT" = true ]; then args+=(--tag-next); fi
+          if [ "$TAG_LATEST" = true ]; then args+=(--tag-latest); fi
           python docker/publish.py "${args[@]}"
       - name: Preserve image evidence
         if: always()
