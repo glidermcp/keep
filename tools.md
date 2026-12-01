@@ -2,7 +2,8 @@
 
 This technical reference is for MCP agents and client integrators.
 
-Keep 0.1.0-alpha.8 uses contract `1.0-draft.k5.6`, schema 7, and twenty-eight tools.
+Keep 0.1.0-rc.1 uses contract `1.0`, schema 7, and twenty-eight tools. Contract `1.0` is the first stable contract; see [contract stability](#contract-stability).
+Keep 0.1.0-alpha.8 uses contract `1.0-draft.k5.6`. Contract `1.0` changes no tool and no argument from it.
 It includes [scoped access](#access-administration), [record links](#record-links), [arrays of objects in collection schemas](#arrays-of-objects-in-collection-schemas), and [element queries and totals](#element-queries-and-totals).
 Alpha.7 uses `1.0-draft.k5.5`, schema 7, and twenty-eight tools; it declares arrays of objects but cannot select or total single elements.
 Principal and credential provisioning runs through the offline CLI or the [dedicated admin endpoint](#dedicated-admin-endpoint), not the document tool surface.
@@ -41,7 +42,7 @@ npm install --global @glidermcp/keep@next
 keep --generate-token
 ```
 
-The `next` tag selects the alpha release.
+The `next` tag selects the release candidate.
 Save the generated owner token securely. Use it for the server and clients that need full access, including after a restart.
 For restricted clients, register separate [scoped credentials](#register-and-rotate-a-scoped-credential).
 Replace `<token>` below with that value.
@@ -329,7 +330,7 @@ Existing scoped credentials retain their original space ID limits. Imported acto
 
 ## Record links
 
-These two read tools require Keep 0.1.0-alpha.6 or later, with contract `1.0-draft.k5.4` or later.
+These two read tools require Keep 0.1.0-alpha.6 or later, with contract `1.0-draft.k5.4` or later, including `1.0`.
 Alpha.5 has no record-link tools. Check `describe` and the installed schemas before use.
 
 | Tool | Required arguments | Optional arguments | Result |
@@ -387,7 +388,7 @@ Alpha.8 adds [element queries and totals](#element-queries-and-totals).
 ## Element queries and totals
 
 Keep 0.1.0-alpha.8 contract `1.0-draft.k5.6` selects and totals single array elements. It adds no tools.
-Check `describe` for contract `1.0-draft.k5.6` or later and the installed schemas before you use these forms.
+Check `describe` for contract `1.0-draft.k5.6` or later, including `1.0`, and the installed schemas before you use these forms.
 
 A filter predicate with `op: "any"` matches a document when one element of the array satisfies every inner predicate.
 Use one `any` for conditions that must hold together, such as a working set at 20 kg:
@@ -542,3 +543,81 @@ Lexical search and exact document operations remain available when the model fai
 The operator stops Keep before a copy, export, import, or restore operation.
 Keep refuses an unsupported internal layout and leaves its files in place.
 Keep never deletes the store when you remove the executable.
+
+## Contract stability
+
+Contract `1.0` is the first stable contract of Keep. It covers the document tools and the dedicated admin endpoint (`admin/v1`).
+Keep 0.1.0-rc.1 is the first release that reports `1.0`.
+Earlier releases report `1.0-draft` labels and carry no stability promise.
+
+### What the freeze covers
+
+Contract `1.0` fixes these items:
+
+- the tool names on the document surface and on the admin endpoint;
+- the arguments of each tool, with their types, defaults, and limits;
+- the result fields that this reference describes;
+- the error codes, each with its `retryable` value and `details` keys:
+  `invalid_arguments`, `limit_exceeded`, `not_found`, `permission_denied`, `revision_conflict`,
+  `default_space_protected`, `space_not_empty`, `schema_version_conflict`, `schema_validation_failed`,
+  `schema_incompatible`, `request_conflict`, `cursor_expired`, `store_unavailable`, `unsupported_capability`,
+  `retrieval_unavailable`, `invalid_package`, `destination_not_empty`, `authentication_required`,
+  `bootstrap_owner_protected`, and `credential_revoked`;
+  `store_unavailable` and `retrieval_unavailable` are the only retryable codes;
+- the capability names that `describe` reports;
+- store schema 7;
+- the export formats: inline `formatVersion` 4 and organization content 5, and file `formatVersion` 5 and organization file content 6.
+
+The importers accept an export package with an older draft label, such as `1.0-draft.k5.3`.
+
+### What the freeze does not cover
+
+Do not depend on these items:
+
+- the wording of messages and hints;
+- the text of search excerpts;
+- ranking scores;
+- fields that this reference does not describe.
+
+### Changes that break a client
+
+A change is breaking when a client that worked with `1.0` can fail or read a different meaning. Examples:
+
+- removing or renaming a tool, an argument, a result field, or an error code;
+- making an optional argument required, or narrowing an accepted range or limit;
+- changing a default, a sort order, or the meaning of an existing field;
+- changing `retryable` for an existing error code;
+- a binary that cannot open or upgrade a store inside the [upgrade window](#upgrade-window), or an export format that `1.0` importers reject.
+
+These changes do not break a client:
+
+- a new tool, a new optional argument, or a new result field (ignore result fields that you do not know);
+- a new error code, only on a path that could not fail before;
+- a higher limit;
+- a new store schema version that the new binary upgrades in place. An older binary cannot open the upgraded store, so this ships only in a product minor release.
+
+### Version rules
+
+- An additive change raises the contract to `1.1`. It ships in a product patch or minor release.
+- A breaking change raises the contract to `2.0`. It ships in a product minor release or later.
+
+A breaking change never ships in a product patch release. A store schema upgrade never ships in a patch release either.
+The release notes state a schema upgrade and ask for a stopped-store backup first.
+The product version stays `0.x`. The `0.x` number leaves room for a breaking change in a product minor release, and only with contract `2.0`.
+
+### Deprecation
+
+1. Keep marks the item as deprecated in this reference, in the tool description, and in the release notes.
+2. The item keeps working for at least one product minor release and at least 60 days.
+3. Where possible, the deprecated path returns a structured hint that names the replacement.
+4. Keep removes the item only in a contract major version.
+
+A removed tool returns an explicit error that names its replacement. The document surface does this since `1.0-draft.k5.5`.
+A call to `put_principal`, `put_credential`, or `revoke_credential` on the document tools returns MCP protocol error -32602.
+Its message names the `keep principal` and `keep credential` commands and the dedicated admin endpoint.
+
+### Upgrade window
+
+A stable binary opens and upgrades schema 6 and schema 7 stores.
+The upgrade is one way. An older binary cannot open the upgraded store.
+Stop Keep and back up the complete store directory before the first start of a new binary.

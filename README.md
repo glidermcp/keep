@@ -5,7 +5,7 @@ Keep lets agents save, organize, and find documents across conversations and pro
 
 ## Setup
 
-Keep is an alpha. Run one server and connect your clients to its token-protected HTTP endpoint.
+Keep 0.1.0-rc.1 is the release candidate for Keep 0.1.0. Run one server and connect your clients to its token-protected HTTP endpoint.
 All clients share the same store. Only one process can open that store at a time.
 
 Before an update, stop Keep.
@@ -29,12 +29,16 @@ For npm, install Node.js 24 or later and keep optional dependencies enabled:
 npm install --global @glidermcp/keep@next
 ```
 
-The `next` tag selects the alpha. Supported systems are Linux x64 with glibc, macOS Apple Silicon, and Windows x64.
+The `next` tag selects the release candidate. Supported systems are Linux x64 with glibc, macOS Apple Silicon, and Windows x64.
 Linux 0.1.0-alpha.3 and later require glibc 2.39 or later, such as Ubuntu 24.04.
 Windows 0.1.0-alpha.2 and later include the required Microsoft Visual C++ runtime.
 Alpha.1 has separate prerequisites in its [release notes](https://github.com/glidermcp/keep/releases/tag/keep-v0.1.0-alpha.1).
 Follow [HTTP setup and native installation](https://github.com/glidermcp/keep/blob/main/tools.md#setup) to create a token and connect clients.
 Store the configured owner token securely. It grants full access to the store; do not share it in chat or commit it.
+
+Native archives on the [releases page](https://github.com/glidermcp/keep/releases) are checksums only, not signed.
+Compare each archive with `SHA256SUMS` before extraction; the package INSTALL file gives the command for each system.
+Windows SmartScreen and macOS Gatekeeper can warn about a downloaded unsigned executable. INSTALL explains how to proceed after the checksum matches.
 
 Alpha.5 lets you limit each person or agent to selected workspaces and operations.
 Workspace roles control read, edit, and management permissions. Separate credentials can restrict those permissions further, with expiry and revocation.

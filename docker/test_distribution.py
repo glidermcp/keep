@@ -100,7 +100,7 @@ class DistributionTests(unittest.TestCase):
 
         configuration = {"Architecture": "amd64", "Os": "linux", "Id": "synthetic-image",
                          "Config": {"User": "10001:10001"}}
-        for version, credential_probe in (("0.1.0-alpha.3", False), ("0.1.0-alpha.4", False), ("0.1.0-alpha.5", True), ("0.1.0-alpha.6", True), ("0.1.0-alpha.7", True), ("0.1.0-alpha.8", True)):
+        for version, credential_probe in (("0.1.0-alpha.3", False), ("0.1.0-alpha.4", False), ("0.1.0-alpha.5", True), ("0.1.0-alpha.6", True), ("0.1.0-alpha.7", True), ("0.1.0-alpha.8", True), ("0.1.0-rc.1", True)):
             with self.subTest(version=version), patch.object(smoke, "approved", return_value=self.record), \
                     patch.object(smoke, "text", side_effect=[f"keep {version}", self.record["binarySha256"],
                                                              json.dumps([configuration])]), \
@@ -205,12 +205,12 @@ exit 23
 
     def test_release_candidate_and_stable_versions_need_only_an_approval_record(self):
         for version in ["0.1.0-rc.1", "0.1.0"]:
-            with self.subTest(version=version):
+            with self.subTest(version=version), patch.object(prepare, "ROOT", self.directory):
+                (self.directory / "approved-releases.json").write_text("{}")
                 with self.assertRaisesRegex(ValueError, "no Docker approval record"):
                     prepare.approved(version)
-                with patch.object(prepare, "ROOT", self.directory):
-                    (self.directory / "approved-releases.json").write_text(json.dumps({version: self.record}))
-                    self.assertEqual(prepare.approved(version), self.record)
+                (self.directory / "approved-releases.json").write_text(json.dumps({version: self.record}))
+                self.assertEqual(prepare.approved(version), self.record)
         for version in ["0.1.0-beta.1", "0.1.0-rc", "0.1", "v0.1.0"]:
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "full Keep version"):
                 prepare.approved(version)

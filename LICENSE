@@ -9,7 +9,27 @@ Third-party components retain their own terms, listed in
 THIRD-PARTY-NOTICES.txt. If you install or use the Software, you accept
 this agreement.
 
-1. FREE LICENSE
+1. DEFINITIONS
+
+"Store" means one Keep data directory and the server that opens it.
+
+"Owner" means the one individual who runs a Store and controls its
+owner credential.
+
+"Owner's agents" means software that acts only for the Owner, such as
+MCP clients, AI agents, scripts, and automations. This includes agent
+principals and credentials that the Owner creates for that software.
+
+"Additional user" means any individual other than the Owner who uses a
+Store, directly or through any client, agent, principal, credential, or
+token. A principal or credential created for such an individual, or for
+software that acts for such an individual, counts as access by an
+Additional user.
+
+"Multi-user use" means use of a Store by or for one or more Additional
+users.
+
+2. FREE LICENSE
 
 The Licensor grants you a free, non-exclusive, non-transferable license
 to use the Software:
@@ -17,28 +37,49 @@ to use the Software:
   a) for any non-commercial use;
   b) for work on open-source projects;
   c) for evaluation of the Software, including evaluation inside an
-     organization for up to 30 days.
+     organization and evaluation of Multi-user use, for up to 30 days.
+
+The free license covers the Owner and the Owner's agents. Apart from
+evaluation under section 2(c), it does not cover Multi-user use.
 
 The free license has no time limit for non-commercial use and includes
 full functionality. It does not require a license key. You may connect
-multiple clients and devices that you control to your Keep server.
+multiple clients, agents, and devices that you control to your Store.
 
-2. COMMERCIAL LICENSE
+3. MULTI-USER LICENSE
+
+Multi-user use beyond the evaluation in section 2(c) requires a
+multi-user license from the Licensor. This applies to every kind of
+use, including non-commercial use and work on open-source projects.
+
+A multi-user license is a written grant from the Licensor, or a paid
+license under section 4. The grant or the applicable order states the
+licensee, the number of individuals it covers, and its term. The
+Licensor may grant multi-user licenses free of charge, for example to
+design partners and to non-commercial or open-source projects.
+
+A version of the Software may check license files. If it does, the
+Licensor will issue a license file for a written grant that is still
+in force, on the grant's terms.
+
+4. COMMERCIAL LICENSE
 
 Commercial use is use of the Software in or for the work of a for-profit
-organization, beyond the evaluation described in section 1(c).
-Commercial use requires a valid paid license from the Licensor. The
+organization, beyond the evaluation described in section 2(c).
+Commercial use requires a valid paid license from the Licensor, or a
+written grant under section 3 that covers that commercial use. The
 products, the number of people, and the term that a paid license covers
 are specified by the applicable order or plan. Plans are published at
 https://glidermcp.com.
 
 Early-availability period: until the Licensor offers paid plans that
 cover Keep for purchase at https://glidermcp.com/pricing, commercial use
-of Keep beyond the evaluation period is permitted free of charge under
-this agreement. Paid plans for other GliderMCP products do not end this
-period.
+of Keep by the Owner and the Owner's agents beyond the evaluation period
+is permitted free of charge under this agreement. Paid plans for other
+GliderMCP products do not end this period. The early-availability
+period does not cover Multi-user use; section 3 applies to it.
 
-3. PRIVACY
+5. PRIVACY
 
 Keep stores and processes document content and queries on the computer
 that runs the server. Keep does not send document content, queries,
@@ -48,7 +89,7 @@ search and its model is absent, Keep downloads pinned model files from
 the documented third-party model source. If you expose Keep through a
 proxy, you control that connection and its data.
 
-4. RESTRICTIONS
+6. RESTRICTIONS
 
 You may not:
 
@@ -59,16 +100,17 @@ You may not:
      to the extent that applicable law permits this despite this
      limitation.
 
-Your license to use multiple clients and devices does not permit you to
-offer the Software as a service to another person or organization.
+Your license to use multiple clients, agents, and devices does not
+permit you to offer the Software as a service to another person or
+organization.
 
-5. TERMINATION
+7. TERMINATION
 
 This license terminates automatically if you breach this agreement.
-On termination you must stop using the Software. Sections 3, 6, 7,
-and 8 survive termination.
+On termination you must stop using the Software. Sections 5, 8, 9,
+and 10 survive termination.
 
-6. DISCLAIMER OF WARRANTIES
+8. DISCLAIMER OF WARRANTIES
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
 OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
@@ -77,7 +119,7 @@ NON-INFRINGEMENT. THE LICENSOR MAKES NO REPRESENTATIONS OR WARRANTIES
 REGARDING THE ACCURACY, COMPLETENESS, OR SUITABILITY OF THE SOFTWARE
 FOR ANY PURPOSE.
 
-7. LIMITATION OF LIABILITY
+9. LIMITATION OF LIABILITY
 
 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL
 THE LICENSOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
@@ -89,17 +131,18 @@ EVEN IF THE LICENSOR HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH
 DAMAGES. NOTHING IN THIS AGREEMENT EXCLUDES LIABILITY THAT CANNOT BE
 EXCLUDED UNDER APPLICABLE LAW.
 
-8. GOVERNING LAW
+10. GOVERNING LAW
 
 This agreement is governed by the laws of Spain. The courts of Spain
 have jurisdiction over disputes that arise from this agreement. If you
 are a consumer, the mandatory consumer-protection rules of your country
 of residence remain unaffected.
 
-9. CHANGES TO THIS AGREEMENT
+11. CHANGES TO THIS AGREEMENT
 
 The terms that apply to you are the terms distributed with the version
 of the Software that you use. New terms apply from the first version
-that ships with them.
+that ships with them. Earlier versions remain under the terms that
+shipped with them.
 
 Contact: https://glidermcp.com
