@@ -73,12 +73,24 @@ def channel_expectations(args):
     return next_digest, latest_digest
 
 
-def guard_channels(expected_next, expected_latest, target_digest):
+def latest_request(args):
+    """Only a stable version moves latest, together with next and with an approved channel snapshot."""
+    if not getattr(args, "tag_latest", False):
+        return False
+    require("-" not in args.version, "Only a stable version can move the latest channel. Alphas and release candidates move next only.")
+    require(args.tag_next, "Moving latest also moves next to the same image.")
+    require(bool(getattr(args, "expected_latest_digest", "")), "Moving latest needs the approved channel digests.")
+    return True
+
+
+def guard_channels(expected_next, expected_latest, target_digest, tag_latest=False):
     if not expected_next:
         return
     latest = manifest_digest("latest")
     current = manifest_digest("next")
-    require((latest or "absent") == expected_latest, "The latest channel changed. Reconcile before promotion.")
+    # A stable retry may find latest already on its own image, never elsewhere.
+    require((latest or "absent") == expected_latest or (tag_latest and latest == target_digest),
+            "The latest channel changed. Reconcile before promotion.")
     require((current or "absent") == expected_next or current == target_digest,
             "The next channel changed after approval. Reconcile before promotion.")
 
@@ -101,6 +113,7 @@ def anonymous_pull(tag):
 
 def publish(args):
     expected_next, expected_latest = channel_expectations(args)
+    tag_latest = latest_request(args)
     record = approved(args.version)
     validate_image_tag(args.version, args.image_tag)
     tag = f"{IMAGE}:{args.image_tag}"
@@ -108,7 +121,7 @@ def publish(args):
     evidence.mkdir(parents=True, exist_ok=True)
     report = {"version": args.version, "imageTag": args.image_tag, "image": IMAGE,
               "platform": "linux/amd64", "mode": args.mode,
-              "binarySha256": record["binarySha256"], "anonymousPull": False, "next": False}
+              "binarySha256": record["binarySha256"], "anonymousPull": False, "next": False, "latest": False}
     try:
         if args.mode == "publish":
             require_absent(args.image_tag)
@@ -132,14 +145,22 @@ def publish(args):
         report["anonymousPull"] = True
         if args.tag_next:
             # The global workflow queue can delay this job beyond the parent preflight.
-            guard_channels(expected_next, expected_latest, report["digest"])
+            guard_channels(expected_next, expected_latest, report["digest"], tag_latest)
             # Copy the registry manifest, including an existing index and its provenance.
             command("docker", "buildx", "imagetools", "create", "--prefer-index=false",
                     "--tag", f"{IMAGE}:next", immutable)
             report["nextDigest"] = anonymous_pull(f"{IMAGE}:next")
             require(report["nextDigest"] == report["digest"], "The next tag returned another image digest.")
             report["next"] = True
-            if expected_latest:
+            if tag_latest:
+                require((manifest_digest("latest") or "absent") in (expected_latest, report["digest"]),
+                        "The latest channel changed during promotion.")
+                command("docker", "buildx", "imagetools", "create", "--prefer-index=false",
+                        "--tag", f"{IMAGE}:latest", immutable)
+                report["latestDigest"] = anonymous_pull(f"{IMAGE}:latest")
+                require(report["latestDigest"] == report["digest"], "The latest tag returned another image digest.")
+                report["latest"] = True
+            elif expected_latest:
                 require((manifest_digest("latest") or "absent") == expected_latest,
                         "The latest channel changed during promotion.")
     finally:
@@ -152,6 +173,7 @@ def main():
     parser.add_argument("--image-tag", required=True, help="Immutable tag with the Keep version and container revision.")
     parser.add_argument("--mode", choices=["publish", "verify"], default="publish")
     parser.add_argument("--tag-next", action="store_true")
+    parser.add_argument("--tag-latest", action="store_true", help="Stable versions only; also requires --tag-next.")
     parser.add_argument("--expected-next-digest", default="")
     parser.add_argument("--expected-latest-digest", default="")
     parser.add_argument("--assets")
