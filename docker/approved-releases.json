@@ -40,5 +40,12 @@
     "binarySha256": "bddf76d3baafa89e70e2264e1d92e6d011aa483626478e76a37598ac3acb62c4",
     "licenseSha256": "c950fff900b2abdfc82f2712294169948f325ff94b3179c889c0ab8ecbfa7329",
     "noticesSha256": "c9d73fb93335fe6aa5efd6af080e2e3bbc53efeea137f07d2b0885167d45406b"
+  },
+  "0.1.0-rc.1": {
+    "manifestSha256": "1d6d140ccce0dfaec6fe51e622c69a00b2f048733aec44fafa8a26d330a6bfa2",
+    "archiveSha256": "51cadad664dd94bb4e597da8a9fb4ec79747cebb7d59504429a6d92e9b91a274",
+    "binarySha256": "6e7a5bf5ea85141f1f31239c1a3c14c46b6611dfb88643429536af8d14e86237",
+    "licenseSha256": "f5d35d6a96efab10e50d3e6b4f5bfabe932127f35717e531d494d47769fbf191",
+    "noticesSha256": "a8470cc22050d40eee35d3e9244adfb0d3a246e3dd61f0e37dabe93a3856872b"
   }
 }
