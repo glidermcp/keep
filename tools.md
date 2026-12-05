@@ -2,7 +2,7 @@
 
 This technical reference is for MCP agents and client integrators.
 
-Keep 0.1.0-rc.1 uses contract `1.0`, schema 7, and twenty-eight tools. Contract `1.0` is the first stable contract; see [contract stability](#contract-stability).
+Keep 0.1.0 uses contract `1.0`, schema 7, and twenty-eight tools. Contract `1.0` is the first stable contract; see [contract stability](#contract-stability).
 Keep 0.1.0-alpha.8 uses contract `1.0-draft.k5.6`. Contract `1.0` changes no tool and no argument from it.
 It includes [scoped access](#access-administration), [record links](#record-links), [arrays of objects in collection schemas](#arrays-of-objects-in-collection-schemas), and [element queries and totals](#element-queries-and-totals).
 Alpha.7 uses `1.0-draft.k5.5`, schema 7, and twenty-eight tools; it declares arrays of objects but cannot select or total single elements.
@@ -38,11 +38,11 @@ Windows 0.1.0-alpha.2 and later include the required Microsoft Visual C++ runtim
 Installation and token commands:
 
 ```sh
-npm install --global @glidermcp/keep@next
+npm install --global @glidermcp/keep
 keep --generate-token
 ```
 
-The `next` tag selects the release candidate.
+The default `latest` tag selects the stable release.
 Save the generated owner token securely. Use it for the server and clients that need full access, including after a restart.
 For restricted clients, register separate [scoped credentials](#register-and-rotate-a-scoped-credential).
 Replace `<token>` below with that value.
