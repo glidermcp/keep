@@ -2,8 +2,8 @@
 
 Run one Keep service and connect all clients to its HTTP endpoint.
 The [Docker Hub image](https://hub.docker.com/r/sacrorum/keep) contains the verified Linux release executable.
-Use `sacrorum/keep:0.1.0-rc.1-ubuntu26.04` for this guide.
-This release candidate image supports `linux/amd64`. It includes its Ubuntu 26.04 runtime; the host needs no Node.js installation.
+Use `sacrorum/keep:0.1.0-ubuntu26.04` for this guide.
+This image supports `linux/amd64`. It includes its Ubuntu 26.04 runtime; the host needs no Node.js installation.
 Use Docker Engine with Compose, or Docker Desktop in Linux container mode on an x64 computer.
 
 ## Get the configuration
@@ -35,7 +35,7 @@ On Linux or macOS, run:
 mkdir -p secrets
 chmod 700 secrets
 test ! -e secrets/keep_http_token || exit 1
-docker run --rm sacrorum/keep:0.1.0-rc.1-ubuntu26.04 --generate-token > secrets/keep_http_token
+docker run --rm sacrorum/keep:0.1.0-ubuntu26.04 --generate-token > secrets/keep_http_token
 chmod 444 secrets/keep_http_token
 ```
 
@@ -44,7 +44,7 @@ In Windows PowerShell, run:
 ```powershell
 New-Item -ItemType Directory -Force secrets | Out-Null
 if (Test-Path secrets/keep_http_token) { throw 'The token file already exists.' }
-docker run --rm sacrorum/keep:0.1.0-rc.1-ubuntu26.04 --generate-token |
+docker run --rm sacrorum/keep:0.1.0-ubuntu26.04 --generate-token |
     Set-Content -Encoding ascii secrets/keep_http_token
 ```
 
@@ -57,7 +57,7 @@ The supplied Compose file uses the token file.
 Use the offline image command to create a scoped credential:
 
 ```sh
-docker run --rm --read-only --network none sacrorum/keep:0.1.0-rc.1-ubuntu26.04 --generate-credential
+docker run --rm --read-only --network none sacrorum/keep:0.1.0-ubuntu26.04 --generate-credential
 ```
 
 This command needs no owner token or store.
@@ -122,16 +122,16 @@ The nested model directory keeps temporary download files inside the writable mo
 For the remote configuration, append `--semantic` and `--model-dir /models/snowflake-arctic-embed-xs` to its existing command instead.
 Retain its `--public-url` argument.
 
-Keep has no account or shared-license integration in this release candidate.
+Keep has no account or shared-license integration in this release.
 A mounted license directory does not activate a subscription.
 
 ## Update and back up
 
 Use an exact image version for controlled updates. Set `KEEP_IMAGE` in a local `.env` file to select another published version.
-For example, select the published 0.1.0-rc.1 image:
+For example, select the published 0.1.0 image:
 
 ```dotenv
-KEEP_IMAGE=sacrorum/keep:0.1.0-rc.1-ubuntu26.04
+KEEP_IMAGE=sacrorum/keep:0.1.0-ubuntu26.04
 ```
 
 Exact image tags remain unchanged. The `next` tag can move to a newer verified image.
@@ -223,8 +223,8 @@ Delete permission is unnecessary. Replace the secret before the token expires, t
 
 Run the workflow from `main` with these inputs:
 
-- `version`: the approved native release, such as `0.1.0-rc.1`.
-- `image_tag`: the native version plus a container revision, such as `0.1.0-rc.1-ubuntu26.04`.
+- `version`: the approved native release, such as `0.1.0`.
+- `image_tag`: the native version plus a container revision, such as `0.1.0-ubuntu26.04`.
 - `mode`: `verify` for an existing image, or `publish` for a new image tag. The workflow defaults to `verify`.
 - `tag_next`: select this option to move `next` after the image passes verification.
 - `tag_latest`: for a stable version only, also move `latest` to the same image. It needs `tag_next` and both expected channel digests.
