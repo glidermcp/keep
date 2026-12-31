@@ -13,21 +13,17 @@ this agreement.
 
 "Store" means one Keep data directory and the server that opens it.
 
-"Owner" means the one individual who runs a Store and controls its
-owner credential.
+"User" means an individual who uses or administers a Store, directly
+or through any client, agent, principal, credential, or token. A
+principal or credential created for an individual, or for software that
+acts for that individual, counts as access by that User.
 
-"Owner's agents" means software that acts only for the Owner, such as
+"User's agents" means software that acts only for one User, such as
 MCP clients, AI agents, scripts, and automations. This includes agent
-principals and credentials that the Owner creates for that software.
+principals and credentials created for that software.
 
-"Additional user" means any individual other than the Owner who uses a
-Store, directly or through any client, agent, principal, credential, or
-token. A principal or credential created for such an individual, or for
-software that acts for such an individual, counts as access by an
-Additional user.
-
-"Multi-user use" means use of a Store by or for one or more Additional
-users.
+"Multi-user use" means use of a Store by or for two or more Users who
+have access to it at one time.
 
 2. FREE LICENSE
 
@@ -39,8 +35,9 @@ to use the Software:
   c) for evaluation of the Software, including evaluation inside an
      organization and evaluation of Multi-user use, for up to 30 days.
 
-The free license covers the Owner and the Owner's agents. Apart from
-evaluation under section 2(c), it does not cover Multi-user use.
+The free license covers one User per Store and that User's agents.
+Apart from evaluation under section 2(c), it does not cover Multi-user
+use.
 
 The free license has no time limit for non-commercial use and includes
 full functionality. It does not require a license key. You may connect
@@ -54,9 +51,11 @@ use, including non-commercial use and work on open-source projects.
 
 A multi-user license is a written grant from the Licensor, or a paid
 license under section 4. The grant or the applicable order states the
-licensee, the number of individuals it covers, and its term. The
-Licensor may grant multi-user licenses free of charge, for example to
-design partners and to non-commercial or open-source projects.
+licensee, the number of individuals it covers, and its term. It covers
+any Users who have access to the licensee's Stores at one time, up to
+that number in total, whatever their roles, and those Users' agents.
+The Licensor may grant multi-user licenses free of charge, for example
+to design partners and to non-commercial or open-source projects.
 
 A version of the Software may check license files. If it does, the
 Licensor will issue a license file for a written grant that is still
@@ -74,10 +73,11 @@ https://glidermcp.com.
 
 Early-availability period: until the Licensor offers paid plans that
 cover Keep for purchase at https://glidermcp.com/pricing, commercial use
-of Keep by the Owner and the Owner's agents beyond the evaluation period
-is permitted free of charge under this agreement. Paid plans for other
-GliderMCP products do not end this period. The early-availability
-period does not cover Multi-user use; section 3 applies to it.
+of Keep by one User per Store and that User's agents beyond the
+evaluation period is permitted free of charge under this agreement.
+Paid plans for other GliderMCP products do not end this period. The
+early-availability period does not cover Multi-user use; section 3
+applies to it.
 
 5. PRIVACY
 

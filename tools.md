@@ -2,6 +2,9 @@
 
 This technical reference is for MCP agents and client integrators.
 
+Keep 0.2.0 uses contract `1.1`, admin contract `admin/v2`, schema 8, and twenty-nine tools.
+Contract `1.1` adds [`edit_document`](#change-part-of-a-document) with its `edit_failed` error, the `license` object of `describe`, and two audit options.
+Keep 0.2.0 also delivers an [agent skill](#agent-skill) and accepts the protocol version `2026-07-28` over HTTP.
 Keep 0.1.0 uses contract `1.0`, schema 7, and twenty-eight tools. Contract `1.0` is the first stable contract; see [contract stability](#contract-stability).
 Keep 0.1.0-alpha.8 uses contract `1.0-draft.k5.6`. Contract `1.0` changes no tool and no argument from it.
 It includes [scoped access](#access-administration), [record links](#record-links), [arrays of objects in collection schemas](#arrays-of-objects-in-collection-schemas), and [element queries and totals](#element-queries-and-totals).
@@ -14,9 +17,9 @@ Alpha.5 uses `1.0-draft.k5.3`, schema 7, and twenty-nine tools.
 
 Before an update, stop Keep.
 Back up its complete store directory before you proceed.
-Keep atomically upgrades schema 5 or 6 to schema 7 and preserves content, IDs, history, and retry records.
+Keep 0.2.0 atomically upgrades schema 5, 6, or 7 to schema 8 and preserves content, IDs, history, and retry records.
 A schema 5 upgrade creates Default with the previous space ID. A schema 6 upgrade preserves workspace IDs and collection assignments.
-Alpha.4 and earlier cannot open schema 7.
+The upgrade is one way. Keep 0.1.0 and earlier cannot open schema 8.
 
 To roll back, stop Keep.
 Restore the backup that you created before the upgrade.
@@ -44,7 +47,7 @@ keep --generate-token
 
 The default `latest` tag selects the stable release.
 Save the generated owner token securely. Use it for the server and clients that need full access, including after a restart.
-For restricted clients, register separate [scoped credentials](#register-and-rotate-a-scoped-credential).
+For restricted clients, [give each agent its own access](#give-each-agent-its-own-access).
 Replace `<token>` below with that value.
 
 Start the server on macOS or Linux:
@@ -119,6 +122,47 @@ A proxy in another container can use the container network with the same Host ru
 Keep serves plain HTTP. Restrict network access and use an external HTTPS proxy for remote clients.
 The token remains required for every listener address.
 
+### Protocol versions and request limits
+
+Keep accepts the MCP protocol versions `2025-06-18`, `2025-11-25`, and `2026-07-28` over HTTP. Keep 0.1.0 accepts only the first two.
+
+Keep runs at most 8 requests and 8 tool jobs at one time, and it accepts at most 128 connections.
+An authorized request above the limit waits in a queue, in arrival order. At most 64 requests wait, for 5 seconds each.
+A waiting request gets 503 with `Retry-After: 1` when its wait expires or when Keep stops. A full queue gives the same answer at once.
+Such a request changed nothing. Keep closes a connection above the connection limit without a response.
+Credential checks have their own queues with the same limits, and a full or expired one also gives 503.
+On stdio, a call above 8 jobs waits under the same limits. It then fails with the retryable error `store_unavailable`.
+Keep 0.1.0 has no queue: it refuses a request above the limit at once, and it accepts at most 32 connections.
+
+### Protocol version 2026-07-28
+
+This version has no initialization. A client can call `server/discover` to read the supported versions, the capabilities, and the instructions.
+The tools, their results, and the access rules are the same as in the older versions.
+Each request repeats its own data in `params._meta` and in HTTP headers:
+
+| Item | Value |
+| --- | --- |
+| `params._meta["io.modelcontextprotocol/protocolVersion"]` | `2026-07-28` |
+| `params._meta["io.modelcontextprotocol/clientCapabilities"]` | An object; it can be empty |
+| `MCP-Protocol-Version` header | The same version as in `_meta` |
+| `Mcp-Method` header | The JSON-RPC method |
+| `Mcp-Name` header | The tool name for `tools/call`, or the URI for `resources/read` |
+
+A proxy in front of Keep must pass these headers without changes. Keep does not compare `Mcp-Method` and `Mcp-Name` with the body in the older versions.
+Do not base proxy rules on these two headers unless the version is `2026-07-28`.
+Keep refuses a request that breaks these rules before it runs a tool. The answer is a JSON-RPC error with a fixed message:
+
+| HTTP status | Code | Cause |
+| --- | --- | --- |
+| 400 | -32020 | A header is missing or does not match the body |
+| 400 | -32022 | Keep does not support the version; `data` contains `supported` and `requested` |
+| 400 | -32602 | `_meta` is missing or incomplete |
+| 404 | -32601 | Keep does not have the method |
+
+Keep also uses `-32022` for an unsupported version in a request of an older client.
+Other refusals have a plain text body, as in the older versions. This includes a malformed or repeated `MCP-Protocol-Version` header.
+A missing resource gives the code `-32602` in this version and `-32002` in the older versions.
+
 ### Native executable
 
 Download the archive for your system and `SHA256SUMS` from [GitHub Releases](https://github.com/glidermcp/keep/releases).
@@ -128,6 +172,16 @@ Put `keep` or `keep.exe` on `PATH`.
 Then follow the HTTP setup above.
 The native executable runs without Node.js.
 
+
+## Agent skill
+
+Keep 0.2.0 and later deliver the `keep-knowledge` skill through the MCP skills extension (`io.modelcontextprotocol/skills`).
+The skill tells an agent how to find, save, and update knowledge in Keep. It always matches the server version, and the user installs nothing.
+`skills/list` and `skills/get` return its address, `skill://keep-knowledge/SKILL.md`, with the size and SHA-256 digest of each file. `resources/read` returns a file.
+`resources/list` does not contain these files; it lists the collection templates only.
+
+Every valid credential can read the skill, on stdio and on the document endpoint. The admin endpoint does not deliver it.
+A client without this extension ignores the skill. Claude Code reads it over HTTP only with protocol version `2026-07-28`, and does not load skills from servers in `claude -p`.
 
 ## Workspaces
 
@@ -200,6 +254,7 @@ A credential scope alone grants no membership. A workspace owner is distinct fro
 | --- | --- |
 | Discovery, reads, history, search, exact queries, views, and aggregates | Workspace membership and `read` |
 | Document, collection, and view writes; document deletion | `editor` or `owner`, with `write` |
+| Document edits with `edit_document` | `editor` or `owner`, with `read` and `write` |
 | Workspace metadata replacement, deletion, and grants | `owner`, with `manage` |
 | Workspace export | Workspace membership and explicit `export` |
 | Credential and audit lists, workspace creation, and import | Administrator identity with `admin` |
@@ -217,6 +272,156 @@ Roles define eligibility. Effective operations also require the credential scope
 A scoped administrator still needs workspace membership and scope for workspace content operations.
 The bootstrap owner stays enabled and administrative, with protected owner grants. Imported actor metadata grants no authority.
 Documents remain private. Keep provides no anonymous or public document access.
+
+### Give each agent its own access
+
+Give each client on each computer its own credential. The audit then names the agent that made a change, and you can end the access of one agent alone.
+Clients that share the owner token look the same in the audit. Several sessions of one client also look the same.
+Your own agents need no license. This procedure works with Keep 0.1.0 and later. The two audit options need Keep 0.2.0 or later.
+
+| Decision | Recommendation |
+| --- | --- |
+| Name | The client and the computer, such as `claude-code-laptop` or `codex-desktop` |
+| Role and operations | `editor` with `read` and `write`. For an agent that only looks up information, `reader` with `read` |
+| Workspaces | Only the workspaces that the agent uses. `write` also permits document deletion |
+| Expiry | Six months or less. Keep gives no warning before a credential expires; the client then gets 401 |
+| Owner token | Only for you. No agent uses it for daily work |
+
+You do steps 1 and 2 once. For each new agent, do steps 3 to 6.
+The commands below are for an installed `keep` executable. For a container, use the [Docker guide](https://github.com/glidermcp/keep/blob/main/docker/README.md#give-each-agent-its-own-access) for steps 1 and 2.
+
+**1. Create the administrator credential.** Ask an agent that uses the owner token: “Show the ID of each Keep workspace and the ID of the Local owner identity. Change nothing.”
+If no agent uses the owner token yet, connect one as [Setup](#setup) describes.
+Then stop Keep: press Ctrl+C in its terminal, or stop its service. Put the two IDs into these commands. Repeat `--space-id` for each workspace that you want to share.
+Add the `--data-dir` value of your server if it has one. The secret goes into a file, not to the screen.
+
+Windows PowerShell:
+
+```powershell
+$owner = '<Local owner ID>'
+$space = '<workspace ID>'
+$expires = (Get-Date).ToUniversalTime().AddMonths(6).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$new = keep --generate-credential | ConvertFrom-Json
+New-Item -ItemType Directory -Force $HOME/.keep-access | Out-Null
+Set-Content -Encoding ascii $HOME/.keep-access/admin $new.secret
+keep credential issue --id (New-Guid) --principal-id $owner --token-sha256 $new.tokenSha256 --space-id $space --operation admin --operation manage --expires-at $expires --request-id (New-Guid)
+```
+
+Linux:
+
+```sh
+owner='<Local owner ID>'
+space='<workspace ID>'
+expires=$(date -u -d '+6 months' +%Y-%m-%dT%H:%M:%SZ)
+uuid() { cat /proc/sys/kernel/random/uuid; }
+umask 077
+mkdir -p ~/.keep-access
+new=$(keep --generate-credential)
+echo "$new" | sed 's/.*"secret":"\([0-9a-f]*\)".*/\1/' > ~/.keep-access/admin
+digest=$(echo "$new" | sed 's/.*"tokenSha256":"\([0-9a-f]*\)".*/\1/')
+keep credential issue --id "$(uuid)" --principal-id "$owner" --token-sha256 "$digest" --space-id "$space" --operation admin --operation manage --expires-at "$expires" --request-id "$(uuid)"
+```
+
+On macOS, use `uuidgen` for each ID and `date -u -v+6m` for the expiry.
+The receipt contains `"disposition":"created"`. This credential cannot read documents directly. But it can create a credential that reads, changes, or deletes the content of every workspace, also one that you did not list. Protect it like the owner token.
+An agent that can run commands under your account can read the file. Between uses, keep the secret in a password manager and delete the file. Before step 4, save the secret in the file again. For full separation, use a different account of the operating system.
+Repeat this step after the expiry, or to add a new workspace. Name all workspaces again, and start Keep again. Then ask the administrator to revoke the old credential.
+
+**2. Start Keep with the admin endpoint.** Add `--admin-port` to your usual start command. Keep the same `KEEP_HTTP_TOKEN` and your other options, such as `--data-dir`. For example, with the default store:
+
+```sh
+keep --transport http --port 7340 --admin-port 7341
+```
+
+The admin endpoint listens on the same address as the document endpoint. With the default address, only this computer can reach it.
+If your command has `--bind-address` with another address, the network can reach the admin port too. Then block that port in the firewall. If the address is not `0.0.0.0`, use it instead of `127.0.0.1` in the URLs of steps 4 and 5.
+
+**3. Create the secret of the agent.** Do this on the computer of the agent. Use one variable for each client.
+These commands save the secret and show only its digest. The digest is not secret.
+
+Windows PowerShell:
+
+```powershell
+$new = keep --generate-credential | ConvertFrom-Json
+[Environment]::SetEnvironmentVariable('KEEP_TOKEN_CLAUDE_CODE', $new.secret, 'User')
+$new.tokenSha256
+```
+
+macOS or Linux:
+
+```sh
+umask 077
+mkdir -p ~/.keep-access
+new=$(keep --generate-credential)
+echo "$new" | sed 's/.*"secret":"\([0-9a-f]*\)".*/\1/' > ~/.keep-access/claude-code
+echo 'export KEEP_TOKEN_CLAUDE_CODE="$(cat ~/.keep-access/claude-code)"' >> ~/.profile
+echo "$new" | sed 's/.*"tokenSha256":"\([0-9a-f]*\)".*/\1/'
+```
+
+If your shell does not read `~/.profile`, add the `export` line to the file that it reads.
+Without an installed `keep`, replace `keep --generate-credential` with `docker run --rm --network none sacrorum/keep:0.1.0-ubuntu26.04 --generate-credential`.
+
+**4. Register the agent in a separate administrator session.** This session has the admin endpoint and no other server, so a stored document cannot influence it.
+Save this file as `keep-admin.json` in a new empty directory. It holds the name of the variable, not the secret:
+
+```json
+{"mcpServers":{"keep-admin":{"type":"http","url":"http://127.0.0.1:7341/mcp","headers":{"Authorization":"Bearer ${KEEP_ADMIN_TOKEN}"}}}}
+```
+
+Start Claude Code from that directory on the computer that runs Keep. Windows PowerShell:
+
+```powershell
+$env:KEEP_ADMIN_TOKEN = Get-Content $HOME/.keep-access/admin
+claude --mcp-config keep-admin.json --strict-mcp-config
+```
+
+macOS or Linux:
+
+```sh
+KEEP_ADMIN_TOKEN="$(cat ~/.keep-access/admin)" claude --mcp-config keep-admin.json --strict-mcp-config
+```
+
+Give the administrator the digest from step 3, never the secret:
+“Create the agent `claude-code-laptop`. Give it the editor role in workspace `<workspace ID>`, and a credential with read and write for that workspace until `<date>`. Its tokenSha256 is `<digest>`.”
+Set `KEEP_ADMIN_TOKEN` only in this window. With a permanent variable, every agent that you start later has the administrator secret in its environment.
+
+**5. Connect the client.** Remove an earlier `keep` entry that holds the owner token, with `claude mcp remove keep --scope user` or `codex mcp remove keep`. Then add the new one. The configuration holds only the name of the variable.
+Open a new terminal, or restart the client application, so that it reads the variable.
+
+Claude Code; the single quotes are necessary:
+
+```sh
+claude mcp add --transport http --scope user keep http://127.0.0.1:7340/mcp --header 'Authorization: Bearer ${KEEP_TOKEN_CLAUDE_CODE}'
+claude mcp list
+```
+
+Codex, with its own credential in `KEEP_TOKEN_CODEX`:
+
+```sh
+codex mcp add keep --url http://127.0.0.1:7340/mcp --bearer-token-env-var KEEP_TOKEN_CODEX
+```
+
+An environment variable or a file keeps the secret out of a repository, a chat, and a shared configuration. It does not hide the secret from other programs that run under your account. Thus the audit shows which credential made a change, but it does not prove which program used it.
+
+**6. Check the audit.** Let the new agent save a document. Then ask the administrator: “What did `claude-code-laptop` change last? Name everybody by name.”
+
+| Symptom | Cause |
+| --- | --- |
+| The client gets 401 | The variable is empty in this client, the digest is not registered, or the credential expired or was revoked |
+| The client connects, but finds no workspace | The agent has no role in the workspace, or its credential does not name that workspace |
+| `startup_locked` from a `keep credential` command | Keep still runs. Stop it first, or use the admin endpoint |
+| `store_not_found` from a `keep credential` command | `--data-dir` is absent or wrong |
+
+**Replace a secret without an interruption.** Repeat step 3 and ask the administrator for a second credential for the same agent. Restart the client, make sure that it works, and then ask the administrator to revoke the old credential.
+**After a leak,** ask the administrator to revoke the credential at once and to list the changes that the agent made after the leak. The audit contains no reads.
+The revocation applies to the next request without a restart: the old secret gets 401. The identity and its role can stay, because they give no access without a credential. For new access, repeat step 3, ask the administrator for a new credential for the same agent, and restart the client.
+
+**Move from a shared owner token.** Both kinds of access work at the same time, so you can move one client after another.
+
+1. Do steps 1 and 2. This stops Keep once, for a short time.
+2. Do steps 3 to 6 for one client. Let its unfinished writes end first, because a retry with the new credential does not replay a write of the owner token.
+3. When all clients have their own credential, ask the administrator for the latest changes with `authClass` `legacy_owner`. New ones show a client that still writes with the owner token. The audit contains no reads, so also examine the configuration of each client that only reads.
+4. Replace the owner token and restart Keep, because every earlier client knew the old one. Keep the new token in a password manager and in the server configuration only.
 
 ### Discover and recover within granted access
 
@@ -247,13 +452,15 @@ Read `list_space_grants` for the current revision before a change. CLI provision
 | list_principals | None | limit, cursor |
 | list_space_grants | spaceId | limit, cursor |
 | list_credentials | None | principalId, limit, cursor |
-| list_audit_events | None | limit, cursor |
+| list_audit_events | None | principalId, order, limit, cursor |
 
 A grant role is `reader`, `editor`, `owner`, or null. Null revokes membership and retains its revision.
 Grant administration requires owner membership and manage scope; `put_space_grant` delegates a workspace share on the owner's behalf, so confirm it with the owner first.
 The list tools require store administration. An agent that calls a removed provisioning tool receives an explicit error naming the replacement CLI command.
 Lists accept limit 1–50, default 20, and return items, nextCursor, snapshotRevision, and exact coverage.
 Credential lists exclude secrets and digests. Audit pages retain the first page's upper bound.
+In Keep 0.2.0 and later, `list_audit_events` accepts two options. `principalId` selects the events that one identity made. `order` is `oldest` (default) or `newest`; use `newest` for recent changes.
+A cursor continues only the same `principalId` and `order`.
 Mutation receipts contain target IDs, revision, disposition, and replayed.
 
 After a revision conflict, read current metadata and reconcile before a new request with a new requestId.
@@ -280,7 +487,7 @@ For a credential secret, the operator first runs `keep --generate-credential` lo
 Keep this output outside chat, source control, documents, and logs. Store the secret in the client's secret storage.
 The digest covers the 64 ASCII lowercase hexadecimal secret characters, without the newline. Generation neither registers a credential nor grants authority.
 Pass only tokenSha256 to `keep credential issue`; never pass the raw secret. `credential issue` registers a new credential UUID, principalId, explicit spaceIds and operations, and a future expiresAt.
-Space IDs permit at most 128 unique UUIDs. Operations permit at most five unique values; there is no implicit wildcard. Omit `--space-id` and `--operation` for an unscoped credential.
+Space IDs permit at most 128 unique UUIDs. Operations permit at most five unique values; there is no implicit wildcard. A credential without `--space-id` reaches no workspace, and one without `--operation` permits nothing.
 The client uses the secret as its Bearer token. The principal also needs current membership in each intended workspace.
 A credential ID keeps its original principal and digest. A revoked ID cannot become active again.
 
@@ -293,16 +500,85 @@ Every mutation requires a UUID `--request-id`; reuse the same `--id` and `--requ
 
 Alpha.7 adds an optional access-administration endpoint. Start HTTP Keep with `--admin-port <number>`; the port must differ from `--port`.
 This endpoint serves only access administration and never document bodies.
+In Keep 0.2.0 and later, it uses the contract `admin/v2`; earlier releases use `admin/v1`.
+`admin/v2` adds `get_license_status` and the two audit options, and `put_principal` can return `license_required`.
 It accepts only an admin-scoped credential with the `admin` operation. It rejects the legacy `KEEP_HTTP_TOKEN`.
 A document-reading agent cannot reach it through the document endpoint.
 Provisioning, rotation, and revocation on this endpoint apply to the live store without a restart.
 Keep this port private. Expose it only to the operator, not through the document proxy.
+
+### Multi-user license
+
+This section applies to Keep 0.2.0 and later.
+
+One person and that person's agents need no license. More people need one after one 30-day evaluation for each store.
+A license for 5 covers any 5 enabled people, whatever their roles. Keep counts enabled principals with kind `human`.
+Keep does not count agents, credentials, or disabled principals. The first account of a store always counts as one person.
+Keep counts the people of each store separately. The `LICENSE` terms limit the total over all stores of the licensee.
+
+The evaluation starts with the second person, or at the first start of Keep 0.2.0 in a store that already has several people. It starts once.
+After it ends, Keep refuses a new person with `license_required` when no valid license covers that person.
+A change adds a person when it creates or enables a human principal, or changes an enabled agent to `human`.
+Existing people keep their access, and documents work as before.
+The `license_required` details are `people`, `covered`, `evaluationEndsAt`, and `licenseFile`.
+The refused request changed nothing, so the same requestId works after you install a license.
+
+Install a license file, or read the status, from a terminal. Both commands also work while the server runs:
+
+```sh
+keep license install --file license.jws
+keep license status
+```
+
+Add `--data-dir <directory>` for a store outside the default directory. Use `--file -` to read the license from standard input.
+
+`install` checks the signature, the dates, and the store. Then it copies the file to `license.jws` in the store directory.
+Keep uses the new license at the next check, without a restart. A file that Keep does not accept changes nothing, and the error names the reason.
+You can install a license for fewer people than the store has; the status then shows `over_limit`.
+
+Both commands print one line of JSON with the fields of `get_license_status`. `install` adds `disposition`: `created` or `replaced`.
+`status` exits with 0 in every license state, also over the limit. It exits with 1 only when Keep cannot read the store.
+Neither command starts the evaluation or upgrades a store.
+
+| Error | What to do |
+| --- | --- |
+| invalid_license | Keep does not accept the file. `reason` has a `licenseFile` value, such as `expired` or `absent` |
+| license_write_failed | Check the permissions of the store directory and the free space |
+| store_not_found | Start Keep once with the selected data directory |
+| store_not_ready | Start this Keep version once with the store. An older version wrote it, or Keep stopped during a write |
+| store_unavailable | Repeat the command. If it fails again, check the permissions and the Keep version |
+
+| state | Meaning |
+| --- | --- |
+| free | The store has one person, and no evaluation is active |
+| evaluation | The evaluation is active; Keep does not limit the number of people |
+| licensed | A valid license covers the people in this store |
+| over_limit | A valid license covers fewer people than this store has; Keep adds no more |
+| license_required | The evaluation is over, and no valid license covers the people in this store; Keep adds no more |
+
+The status also has `message`, `evaluationEndsAt`, and these fields:
+
+| Field | Value |
+| --- | --- |
+| people | Number of people in the store |
+| covered | Number of people that a valid license covers; otherwise null |
+| licenseFile | `absent`, `valid`, `unreadable`, or the reason why Keep does not accept the file: `malformed`, `unsupported_format`, `unknown_key`, `invalid_signature`, `invalid_claims`, `wrong_context`, `clock_error`, or `expired` |
+| licenseFileMessage | What to do about the file, or null |
+| licensee, licenseId, licenseEndsAt | Content of a valid license; otherwise null |
+
+An administrator can read the same status with `get_license_status` on the [dedicated admin endpoint](#dedicated-admin-endpoint). No MCP tool installs a license.
+Keep makes no network request for the license.
+`describe` returns a `license` object with `state`, `evaluationEndsAt`, and `message`.
 
 ### Audit and recovery
 
 Successful content and administration mutations append audit atomically with their state and retry receipts.
 Events retain principal and credential identity or trusted authentication class, operation/resource IDs, revisions, request ID, and server time.
 They exclude content, titles, excerpts, secrets, and digests. Reads, denials, and receipt replays create no new event.
+`principalId` and `credentialId` name who made the change. Fields that start with `target` name what the change affected.
+`list_principals` gives the name of each `principalId`. A disabled identity keeps its name there.
+`authClass` is `credential` for a scoped credential, `legacy_owner` for the owner token, and `local_owner` for the CLI and personal stdio.
+For one document, `document_history` is shorter: `actor` in each revision is the `principalId` of its author. After a document deletion, only the audit remains.
 Audit remains for the store lifetime, including after workspace deletion or principal disable. There is no audit edit or deletion tool.
 A stopped-store backup preserves authority, audit, and operational retries. Document exports omit authority and audit.
 Protect backups as sensitive data; restored backups contain their historical access state.
@@ -311,8 +587,8 @@ Protect backups as sensitive data; restored backups contain their historical acc
 
 Before an update, stop Keep.
 Back up its complete store directory before you proceed.
-The build upgrades schema 5 or 6 atomically to schema 7, preserving content, identity, history, and retry records.
-Published alpha.4 and earlier cannot open schema 7. Rollback requires the previous executable and the pre-upgrade backup.
+Keep 0.2.0 upgrades schema 5, 6, or 7 atomically to schema 8, preserving content, identity, history, and retry records.
+Keep 0.1.0 and earlier cannot open schema 8. Rollback requires the previous executable and the pre-upgrade backup.
 Offline commands perform the same upgrade. Access metadata alone does not prevent a pristine import.
 
 A workspace with other principals' operational receipts or actors that identify other local principals uses an organization content-transfer profile.
@@ -509,12 +785,24 @@ The caller then sends this request to `put_document`:
 The caller generates fresh UUID values for each new request.
 For an update, the caller reads the current revision and passes it as `ifRevision`.
 Keep rejects a stale revision so another writer's change survives.
+To change only a part of a document, the caller uses [`edit_document`](#change-part-of-a-document).
+
+Keep 0.2.0 and later can change part of a document with `edit_document`. The call carries only the changes, and every other field stays the same.
+`replace_text` replaces text that occurs exactly once. `set` and `remove` change one field, or one location inside `data`, `tags`, `sources`, or `links`.
+
+```json
+{"spaceId":"<space ID>","documentId":"<document ID>","ifRevision":"<current revision>","requestId":"00000000-0000-4000-8000-000000000003","edits":[{"op":"replace_text","path":"/body","old":"Add lemon.","new":"Add cumin."}]}
+```
+
+All edits of a call apply together or not at all. The credential needs both `read` and `write`.
+
 If a write response is lost, the caller repeats the same payload with the same `requestId`.
 
 To archive a document, the caller first reads it with `get_document`.
 The caller preserves all mutable fields and replaces the document through `put_document` with `status: "archived"`.
 The request uses the current revision as `ifRevision` and a fresh UUID `requestId`.
 An omitted mutable field becomes its default. Use `status: "active"` to restore ordinary visibility.
+In Keep 0.2.0 and later, `edit_document` can set `/status` without the other fields.
 
 For example, the caller creates a `recipes` collection with `title: "Recipes"`.
 It creates a document with key `lentil-soup` and title `Lentil soup`.
@@ -544,10 +832,55 @@ The operator stops Keep before a copy, export, import, or restore operation.
 Keep refuses an unsupported internal layout and leaves its files in place.
 Keep never deletes the store when you remove the executable.
 
+### Change part of a document
+
+Keep 0.2.0 and later have the `edit_document` tool. It changes named places of a current document. The call carries only the changes; every other byte and field stays the same.
+Read the document first. Pass its id as documentId, its revision as ifRevision, and a new requestId.
+
+```json
+{"spaceId":"11111111-1111-4111-8111-111111111111","documentId":"55555555-5555-4555-8555-555555555555","ifRevision":"66666666-6666-4666-8666-666666666666","requestId":"77777777-7777-4777-8777-777777777777",
+ "edits":[{"op":"replace_text","path":"/body","old":"Version in work: 0.1.0","new":"Version in work: 0.2.0"},
+          {"op":"set","path":"/data/sets/2/kg","value":22.5},
+          {"op":"remove","path":"/data/draft"}]}
+```
+
+| Operation | Fields | Paths |
+| --- | --- | --- |
+| `replace_text` | path, old, new | `/title`, `/summary`, `/body`, or a string below `/data`, `/tags`, `/sources`, or `/links` |
+| `set` | path, value | `/title`, `/summary`, `/body`, `/status`, `/tags`, `/sources`, `/links`, or a location below `/data`, `/tags`, `/sources`, or `/links` |
+| `remove` | path | An existing location below `/data`, `/tags`, `/sources`, or `/links` |
+
+Paths are JSON Pointers with `~0` and `~1` escapes. In an array, a decimal token selects an existing element, and `-` in the last token of a `set` path adds an element at the end.
+`set` creates or replaces one member of an existing object. It does not create absent parents.
+Keep refuses `set` for the whole `/data` object, because it would discard the members that the call does not name. Use `put_document` for that change.
+
+`old` must match exactly one place in the current text, and overlapping matches count as several. The comparison is exact.
+Letter case, line breaks (LF or CRLF), and composed or decomposed Unicode letters are different text. A short fragment of one line avoids most differences.
+
+Keep applies the edits in order, and each edit sees the result of the previous edit. If one edit fails, none applies and the store does not change.
+`edit_failed` reports the zero-based position of the edit, its path, and one of these reasons:
+
+| Reason | Meaning |
+| --- | --- |
+| `text_not_found` | `old` does not occur; `matches` is 0 |
+| `text_not_unique` | `old` occurs more than once; `matches` counts up to 10 |
+| `not_text` | `replace_text` names a value that is not a string |
+| `path_not_found` | The location, or the parent of a `set` location, does not exist |
+
+An invalid edit returns invalid_arguments or limit_exceeded, and `field` names its position, for example `edits.3.path`.
+No error contains stored text. An edit still tells the caller whether a text is present, so the tool needs both `read` and `write`.
+
+The result passes the same checks as a full replacement: limits, collection schema, and links. It creates a new revision, and search uses the new content.
+A stale ifRevision returns revision_conflict before Keep examines the edits. The sentinel `"absent"` is invalid, because an edit creates no document.
+The receipt has the same fields as a `put_document` receipt, with disposition `replaced`. The audit event names `edit_document`.
+An edit keeps the current status. It can change an archived document, which stays archived until an edit sets `/status`.
+
 ## Contract stability
 
 Contract `1.0` is the first stable contract of Keep. It covers the document tools and the dedicated admin endpoint (`admin/v1`).
 Keep 0.1.0-rc.1 is the first release that reports `1.0`.
+Keep 0.2.0 reports `1.1`, an additive change, and `admin/v2`.
+`admin/v2` is a breaking change of the admin endpoint: after the evaluation, `put_principal` can refuse a change that `admin/v1` accepted.
 Earlier releases report `1.0-draft` labels and carry no stability promise.
 
 ### What the freeze covers
@@ -563,9 +896,10 @@ Contract `1.0` fixes these items:
   `schema_incompatible`, `request_conflict`, `cursor_expired`, `store_unavailable`, `unsupported_capability`,
   `retrieval_unavailable`, `invalid_package`, `destination_not_empty`, `authentication_required`,
   `bootstrap_owner_protected`, and `credential_revoked`;
+  contract `1.1` adds `edit_failed`, and `admin/v2` adds `license_required`;
   `store_unavailable` and `retrieval_unavailable` are the only retryable codes;
 - the capability names that `describe` reports;
-- store schema 7;
+- store schema 7 for Keep 0.1.0; Keep 0.2.0 uses schema 8;
 - the export formats: inline `formatVersion` 4 and organization content 5, and file `formatVersion` 5 and organization file content 6.
 
 The importers accept an export package with an older draft label, such as `1.0-draft.k5.3`.
@@ -598,10 +932,11 @@ These changes do not break a client:
 
 ### Version rules
 
-- An additive change raises the contract to `1.1`. It ships in a product patch or minor release.
+- An additive change raises the contract version after the point, such as to `1.1`. It ships in a product patch or minor release.
 - A breaking change raises the contract to `2.0`. It ships in a product minor release or later.
 
 A breaking change never ships in a product patch release. A store schema upgrade never ships in a patch release either.
+The admin endpoint has its own label. A breaking change raises it, such as from `admin/v1` to `admin/v2`.
 The release notes state a schema upgrade and ask for a stopped-store backup first.
 The product version stays `0.x`. The `0.x` number leaves room for a breaking change in a product minor release, and only with contract `2.0`.
 
@@ -618,6 +953,6 @@ Its message names the `keep principal` and `keep credential` commands and the de
 
 ### Upgrade window
 
-A stable binary opens and upgrades schema 6 and schema 7 stores.
+A stable binary opens and upgrades schema 6 and schema 7 stores. Keep 0.2.0 upgrades them to schema 8.
 The upgrade is one way. An older binary cannot open the upgraded store.
 Stop Keep and back up the complete store directory before the first start of a new binary.

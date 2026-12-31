@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -20,6 +21,8 @@ import backup
 import prepare
 import publish
 import smoke
+
+ROOT = Path(__file__).resolve().parent
 
 
 class DistributionTests(unittest.TestCase):
@@ -100,7 +103,7 @@ class DistributionTests(unittest.TestCase):
 
         configuration = {"Architecture": "amd64", "Os": "linux", "Id": "synthetic-image",
                          "Config": {"User": "10001:10001"}}
-        for version, credential_probe in (("0.1.0-alpha.3", False), ("0.1.0-alpha.4", False), ("0.1.0-alpha.5", True), ("0.1.0-alpha.6", True), ("0.1.0-alpha.7", True), ("0.1.0-alpha.8", True), ("0.1.0-rc.1", True), ("0.1.0", True)):
+        for version, credential_probe in (("0.1.0-alpha.3", False), ("0.1.0-alpha.4", False), ("0.1.0-alpha.5", True), ("0.1.0-alpha.6", True), ("0.1.0-alpha.7", True), ("0.1.0-alpha.8", True), ("0.1.0-rc.1", True), ("0.1.0", True), ("0.2.0", True)):
             with self.subTest(version=version), patch.object(smoke, "approved", return_value=self.record), \
                     patch.object(smoke, "text", side_effect=[f"keep {version}", self.record["binarySha256"],
                                                              json.dumps([configuration])]), \
@@ -197,6 +200,16 @@ exit 23
         self.assertEqual(run("--transport", "http").returncode, 47)
         self.assertTrue(gate.exists())
         self.assertFalse((self.directory / "no-store").exists())
+
+    def test_both_compose_files_start_the_approved_image_of_the_guide(self):
+        default = re.compile(r"image: \$\{KEEP_IMAGE:-docker\.io/sacrorum/keep:(\S+)-ubuntu26\.04\}")
+        versions = [default.findall((ROOT / name).read_text(encoding="utf-8"))
+                    for name in ("compose.yaml", "remote/compose.yaml")]
+        self.assertEqual(versions[0], versions[1])
+        [version] = versions[0]
+        self.assertIn(version, json.loads((ROOT / "approved-releases.json").read_text(encoding="utf-8")))
+        guide = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"KEEP_IMAGE=sacrorum/keep:{version}-ubuntu26.04", guide)
 
     def test_version_must_be_explicitly_approved(self):
         for version in ["latest", "next", "../0.1.0-alpha.3", "0.1.0-alpha.99"]:
