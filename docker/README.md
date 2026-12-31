@@ -27,7 +27,7 @@ The steps below use the supplied `compose.yaml`.
 Create the token once. Reuse it after a restart or update.
 Keep grants full access to the store to every client with this token.
 Store it outside chat, source control, and shared logs.
-For restricted clients, use separate [scoped credentials](https://github.com/glidermcp/keep/blob/main/tools.md#access-administration). Keep the configured owner token private.
+After the first start, [give each agent its own access](#give-each-agent-its-own-access) and keep the owner token for yourself.
 
 On Linux or macOS, run:
 
@@ -54,15 +54,6 @@ The Linux directory restriction protects the file on the host; the mounted file 
 The image accepts `KEEP_HTTP_TOKEN_FILE` or `KEEP_HTTP_TOKEN`, but rejects both together.
 The supplied Compose file uses the token file.
 
-Use the offline image command to create a scoped credential:
-
-```sh
-docker run --rm --read-only --network none sacrorum/keep:0.1.0-ubuntu26.04 --generate-credential
-```
-
-This command needs no owner token or store.
-Keep the JSON `secret` private. Give only `tokenSha256` to the administrator for registration.
-Follow the [access reference](https://github.com/glidermcp/keep/blob/main/tools.md#access-administration) to assign the intended permissions.
 
 ## Start and connect
 
@@ -92,14 +83,79 @@ For clients that accept this JSON format:
 
 Keep one registration per client. Remove a previous stdio registration that opens the same store.
 Ask your agent: “Show the spaces and collections in Keep. Do not change any documents.”
-Install the [Keep skill](https://github.com/glidermcp/glidermcp/tree/main/plugins/keep) after the connection works.
-The skill starts no server.
+Keep 0.2.0 and later deliver the `keep-knowledge` skill to clients that load skills from MCP servers. You install nothing.
+The [Keep plugin](https://github.com/glidermcp/glidermcp/tree/main/plugins/keep) is for clients that cannot load skills from a server.
+In Claude Code, remove the `keep@glidermcp` plugin when your client loads the skill from the server.
+If the plugin and the server have the same name, Claude Code shows only the plugin copy.
 
 The Compose port is available only on this computer.
 For another local port, change both sides of the port mapping and the Keep `--port` argument to the same value.
 Set the service environment variable `KEEP_HTTP_HEALTH_PORT` to that port so the health check uses the same address.
 Keep validates the HTTP Host authority. Changing only the host port can produce a rejected request.
 See the [HTTP reference](https://github.com/glidermcp/keep/blob/main/tools.md#http-address-port-and-proxy) for custom listeners and proxies.
+
+## Give each agent its own access
+
+With its own credential, each agent has its own name in the audit, and you can end its access alone. Your own agents need no license.
+Do the two steps below once. Then follow [steps 3 to 6 of the access guide](https://github.com/glidermcp/keep/blob/main/tools.md#give-each-agent-its-own-access) for each agent.
+
+**1. Create the administrator credential.** Ask an agent that uses the owner token: “Show the ID of each Keep workspace and the ID of the Local owner identity. Change nothing.”
+Put the two IDs into these commands. Repeat `--space-id` for each workspace that you want to share.
+The commands stop Keep for some seconds and save the secret in `secrets/keep_admin_token`.
+
+On Linux, run:
+
+```sh
+owner='<Local owner ID>'
+space='<workspace ID>'
+expires=$(date -u -d '+6 months' +%Y-%m-%dT%H:%M:%SZ)
+uuid() { cat /proc/sys/kernel/random/uuid; }
+new=$(docker compose run --rm --no-deps -T keep --generate-credential)
+(umask 077; echo "$new" | sed 's/.*"secret":"\([0-9a-f]*\)".*/\1/' > secrets/keep_admin_token)
+digest=$(echo "$new" | sed 's/.*"tokenSha256":"\([0-9a-f]*\)".*/\1/')
+docker compose stop keep
+docker compose run --rm -T keep credential issue --id "$(uuid)" --principal-id "$owner" --token-sha256 "$digest" --space-id "$space" --operation admin --operation manage --expires-at "$expires" --request-id "$(uuid)" --data-dir /data/documents
+docker compose start keep
+```
+
+On macOS, use `uuidgen` for each ID and `date -u -v+6m` for the expiry.
+
+In Windows PowerShell, run:
+
+```powershell
+$owner = '<Local owner ID>'
+$space = '<workspace ID>'
+$expires = (Get-Date).ToUniversalTime().AddMonths(6).ToString('yyyy-MM-ddTHH:mm:ssZ')
+$new = docker compose run --rm --no-deps -T keep --generate-credential | ConvertFrom-Json
+Set-Content -Encoding ascii secrets/keep_admin_token $new.secret
+docker compose stop keep
+docker compose run --rm -T keep credential issue --id (New-Guid) --principal-id $owner --token-sha256 $new.tokenSha256 --space-id $space --operation admin --operation manage --expires-at $expires --request-id (New-Guid) --data-dir /data/documents
+docker compose start keep
+```
+
+The receipt contains `"disposition":"created"`. Each `keep` command needs `--data-dir /data/documents`; without it, the command reports `store_not_found`.
+While the service runs, a `keep credential` command reports `startup_locked`.
+
+**2. Open the admin endpoint on this computer.** Save this file as `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  keep:
+    command: [--transport, http, --bind-address, 0.0.0.0, --port, '7340', --admin-port, '7341', --data-dir, /data/documents]
+    ports:
+      - 127.0.0.1:7341:7341
+```
+
+Then run `docker compose up -d`. Compose reads the override file automatically.
+Keep the `127.0.0.1:` prefix and the same port number on both sides. The admin endpoint must not be available on a network.
+The `command` in this file replaces the one in `compose.yaml`. If you use semantic search, add `--semantic, --model-dir, /models/snowflake-arctic-embed-xs` to the command in this file too.
+
+For the [remote configuration](#private-access-through-your-domain), save the same file as `remote/admin.yaml` and add `--public-url` and `https://${KEEP_DOMAIN}/mcp` to its command.
+Then add `-f remote/admin.yaml` after `-f remote/compose.yaml` in each command. The admin endpoint stays local to the server; it is not available through your domain.
+
+In step 4 of the access guide, read the administrator secret from `secrets/keep_admin_token`.
+This secret can give access to the documents of every workspace, also one that you did not list. An agent that can run commands under your account can read the file.
+Between uses, keep the secret in a password manager and delete the file. Before step 4, save the secret in the file again. Repeat step 1 after the expiry, or to add a new workspace. Name all workspaces again, and then ask the administrator to revoke the old credential.
 
 ## Storage and optional semantic search
 
@@ -116,14 +172,35 @@ Full-text search needs no model. To enable optional semantic search, add this se
     command: [--transport, http, --bind-address, 0.0.0.0, --port, '7340', --data-dir, /data/documents, --semantic, --model-dir, /models/snowflake-arctic-embed-xs]
 ```
 
+If you have a `compose.override.yaml` with its own `command`, add the two options there, because that command replaces this one.
 Then run `docker compose up -d` again.
 The first enabled start can download about 86 MiB. The model volume retains those files after container replacement.
 The nested model directory keeps temporary download files inside the writable model volume.
 For the remote configuration, append `--semantic` and `--model-dir /models/snowflake-arctic-embed-xs` to its existing command instead.
-Retain its `--public-url` argument.
+Retain its `--public-url` argument. If you use `remote/admin.yaml`, add them to its command too.
 
-Keep has no account or shared-license integration in this release.
-A mounted license directory does not activate a subscription.
+## Install a multi-user license
+
+This section applies to Keep 0.2.0 and later. Earlier versions check no license.
+One person and that person's agents need no license. More people need one after a 30-day evaluation.
+
+The container cannot read files from your computer, so pass the license through standard input. The service can stay active.
+On Linux or macOS, run:
+
+```sh
+docker compose exec -T keep keep license install --file - --data-dir /data/documents < license.jws
+docker compose exec -T keep keep license status --data-dir /data/documents
+```
+
+In Windows PowerShell, run:
+
+```powershell
+cmd /c 'docker compose exec -T keep keep license install --file - --data-dir /data/documents < license.jws'
+docker compose exec -T keep keep license status --data-dir /data/documents
+```
+
+Keep stores the license in the data volume, so it remains after an image update, and a backup includes it.
+See [multi-user license](https://github.com/glidermcp/keep/blob/main/tools.md#multi-user-license) for the states and errors.
 
 ## Update and back up
 
@@ -140,9 +217,9 @@ The container revision follows the native version; an Ubuntu update does not cha
 
 Before an update, stop Keep.
 Back up the complete store directory before you proceed.
-Keep atomically upgrades schema 5 or 6 to schema 7 and preserves content, IDs, history, and retry records.
+Keep 0.2.0 atomically upgrades schema 5, 6, or 7 to schema 8 and preserves content, IDs, history, and retry records.
 A schema 5 upgrade creates Default with the previous space ID. A schema 6 upgrade preserves workspace IDs and collection assignments.
-Alpha.4 and earlier cannot open schema 7.
+The upgrade is one way. Keep 0.1.0 and earlier cannot open schema 8.
 
 To roll back, stop Keep.
 Restore the backup that you created before the upgrade.
@@ -154,10 +231,16 @@ Restoring a backup restores its historical access state and loses later writes.
 
 Back up the store before an update. The optional `backup.py` helper requires Python 3 and Docker Compose.
 It stops Keep, copies `/data`, and restarts the service only if it was active before the backup.
+A schema 8 store keeps stored files in `blobs/` beside `documents.db`. A complete backup includes `blobs/`; `documents.db` alone is not complete. The helper copies all of `/data`, so it includes `blobs/`.
 It refuses an existing output filename. A failed copy receives a `.partial-...` suffix.
 
 ```sh
 python backup.py backup keep-backup.tar.gz
+```
+
+Then set `KEEP_IMAGE` in the `.env` file to the new version. Without this step, the commands below start the same version again.
+
+```sh
 docker compose pull keep
 docker compose up -d keep
 docker compose ps

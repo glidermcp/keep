@@ -5,14 +5,14 @@ Keep lets agents save, organize, and find documents across conversations and pro
 
 ## Setup
 
-Keep 0.1.0 is the first stable release. Run one server and connect your clients to its token-protected HTTP endpoint.
+Run one server and connect your clients to its token-protected HTTP endpoint.
 All clients share the same store. Only one process can open that store at a time.
 
 Before an update, stop Keep.
 Back up its complete store directory before you proceed.
-Keep atomically upgrades schema 5 or 6 to schema 7 and preserves content, IDs, history, and retry records.
+Keep 0.2.0 atomically upgrades schema 5, 6, or 7 to schema 8 and preserves content, IDs, history, and retry records.
 A schema 5 upgrade creates Default with the previous space ID. A schema 6 upgrade preserves workspace IDs and collection assignments.
-Alpha.4 and earlier cannot open schema 7.
+The upgrade is one way. Keep 0.1.0 and earlier cannot open schema 8.
 
 To roll back, stop Keep.
 Restore the backup that you created before the upgrade.
@@ -43,10 +43,18 @@ Windows SmartScreen and macOS Gatekeeper can warn about a downloaded unsigned ex
 Alpha.5 lets you limit each person or agent to selected workspaces and operations.
 Workspace roles control read, edit, and management permissions. Separate credentials can restrict those permissions further, with expiry and revocation.
 See [access administration](https://github.com/glidermcp/keep/blob/main/tools.md#access-administration) for setup.
+Give each agent its own credential, so that the audit names the agent that made a change. See [the steps](https://github.com/glidermcp/keep/blob/main/tools.md#give-each-agent-its-own-access).
 Documents are private by default; Keep provides no anonymous or public document access.
 
-Install the [Keep skill](https://github.com/glidermcp/glidermcp/tree/main/plugins/keep) after your connection works.
-This skill-only plugin starts no server and adds no MCP registration. It uses your existing connection.
+Keep 0.2.0 and later check the number of people in a store. One person and that person's agents need no license.
+More people need one after a 30-day evaluation. Install it with `keep license install --file license.jws`, and read the state with `keep license status`.
+See [multi-user license](https://github.com/glidermcp/keep/blob/main/tools.md#multi-user-license) for the rules.
+
+Keep 0.2.0 and later deliver the `keep-knowledge` skill to clients that load skills from MCP servers. You install nothing.
+The [Keep plugin](https://github.com/glidermcp/glidermcp/tree/main/plugins/keep) is for clients that cannot load skills from a server.
+In Claude Code, remove the `keep@glidermcp` plugin when your client loads the skill from the server.
+If the plugin and the server have the same name, Claude Code shows only the plugin copy.
+See [agent skill](https://github.com/glidermcp/keep/blob/main/tools.md#agent-skill) for the limits.
 
 ## What you can do
 
@@ -55,6 +63,7 @@ This skill-only plugin starts no server and adds no MCP registration. It uses yo
 - Organize collections into workspaces while preserving existing content and history.
 - Delete workspaces, except Default. A non-empty workspace requires explicit cascade to remove its contents.
 - Organize text and JSON documents into collections, with optional schemas.
+- Change a part of a document under a revision check, without a rewrite of the whole document.
 - Find records with filters, full-text search, and optional local semantic search.
 - Inspect document history and update records with revision checks.
 
